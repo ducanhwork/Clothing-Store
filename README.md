@@ -1,112 +1,133 @@
 # Clothing Store (PHP + MySQL)
 
-A small ecommerce demo built with vanilla PHP, MySQL and HTML/CSS. It supports email verification, password reset, role-based access (user/admin), shopping cart and COD checkout, VNPay return handler, and a lightweight admin dashboard.
+A small ecommerce system built with vanilla PHP, MySQL and HTML/CSS. It supports email verification, password reset, role-based access (user/admin), shopping cart and COD checkout, VNPay return handler, and a lightweight admin dashboard.
 
-## Tech stack
+## 1) Tech stack
 
 - PHP 8 (XAMPP on Windows is fine)
 - MySQL/MariaDB
-- PHPMailer (SMTP over Gmail App Password)
+- PHPMailer (SMTP via Gmail App Password)
 - Plain HTML/CSS (no framework)
 
-## Project URL
+Default base URL is `http://localhost/project_thuc_tap/` (see `BASE_URL` constants).
 
-- Default base URL is defined as `http://localhost/project_thuc_tap/` (see `BASE_URL` in PHP files).
+## 2) Architecture overview
 
-## Features
+- Session-based authentication (no framework)
+- PHPMailer for outbound emails; debug written to `mail_error.log` when sending fails
+- VNPay return endpoint updates order status and stores transaction id
+- Role-based access:
+  - User: browse, add to cart, checkout, view orders, profile
+  - Admin: redirects to dashboard after login; cannot checkout; can manage products, orders, users
 
-- User
-  - Register with email verification (token) and login
-  - Forgot password via email (HMAC token + expiry)
-  - Browse products, add to cart, COD checkout, view orders and order details
-- Admin
-  - Dedicated dashboard `admin.php` (admin is redirected here after login)
-  - Product management (CRUD): `admin_products.php`
-  - Order management (status updates): `admin_orders.php`
-  - User management (create user, change role, activate/deactivate): `admin_users.php`
-  - Admin is blocked from checkout (management only)
-- VNPay return handler (`vnpay_return.php`) updates order status and stores transaction id
+## 3) Features
 
-## Quick start (Windows + XAMPP)
-
-1. Install dependencies
-
-- Install XAMPP (Apache + MySQL/MariaDB)
-- Install Composer (https://getcomposer.org/)
-- Install PHPMailer inside the project directory:
-
-```bash
-composer require phpmailer/phpmailer
-```
-
-2. Database
-
-- Create database `clothing_store`
-- Import your schema (phpMyAdmin → Import). Ensure tables: `users`, `user_verifications`, `products`, `orders`, `order_details`, `coupons`, `settings`.
-- Foreign keys: `orders.user_id -> users.id`, `order_details.order_id -> orders.id`, `order_details.product_id -> products.id`
-
-3. SMTP (email)
-
-- Open `mail_config.php` and set:
-
-```php
-define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_PORT', 587);           // or 465 with 'ssl'
-define('SMTP_ENCRYPTION', 'tls');   // 'tls' or 'ssl'
-define('SMTP_USERNAME', 'your@gmail.com');
-define('SMTP_PASSWORD', 'APP_PASSWORD_16_CHARS');
-define('SMTP_FROM_EMAIL', 'your@gmail.com');
-define('SMTP_FROM_NAME', 'Your Shop');
-```
-
-- Gmail requires 2‑Step Verification + App passwords: https://myaccount.google.com/apppasswords
-- If Gmail blocks a new device, visit: https://accounts.google.com/DisplayUnlockCaptcha
-- On XAMPP, enable `openssl` and `mbstring` in `php.ini` if needed.
-
-4. Run
-
-- Start Apache + MySQL
-- Open `http://localhost/project_thuc_tap/`
-- Register a user, verify by email, then login
-- To promote an account to admin, set `role='admin'` in table `users`
-
-## Important pages / files
-
-- Public
-  - `index.php` (home, search, pagination, add to cart)
-  - `product_details.php` (product view)
-  - `cart.php` (view/update cart)
-  - `checkout.php` (COD checkout, user only)
-  - `orders.php`, `order_details.php` (user orders)
-  - `register.php`, `verify.php`, `login.php`, `simple_forgot_password.php` (auth flows)
-  - `vnpay_return.php` (VNPay return handler)
-- Admin
-  - `admin.php` (dashboard + logout)
-  - `admin_products.php`, `admin_orders.php`, `admin_users.php`
-- Email config
-  - `mail_config.php`
-
-## Behavior & rules
-
-- Admin login redirects to `admin.php` and cannot checkout (buttons hidden/blocked)
-- Users must verify email to login
-- Forgot password uses signed token (HMAC + expiry). Debug logs: `mail_error.log`
+- Authentication
+  - Register with email verification token (`user_verifications`), confirm via link
+  - Login; blocks when email not verified
+  - Forgot password (HMAC token with expiry; sends email)
+- Catalog & cart
+  - Search + pagination on `index.php`
+  - Session cart (size/color/quantity)
+- Checkout
+  - COD checkout (`checkout.php`) for users only; admins are blocked
+  - Saves `orders` and `order_details`; public order code `orders.order_id = 5000 + id`
 - Orders
-  - `orders.order_id` is a public-facing number (generated as 5000 + id)
-  - `vnpay_return.php` maps `vnp_TxnRef` (public id) back to `orders.id`
+  - `orders.php` (listing), `order_details.php` (line items and totals)
+- Admin
+  - `admin.php` dashboard with links + logout
+  - `admin_products.php` (CRUD), `admin_orders.php` (status updates), `admin_users.php` (create, change role, activate/deactivate)
 
-## Troubleshooting
+## 4) Folder structure (key files)
 
-- Gmail 535 authentication error → regenerate App Password; ensure TLS/SSL and port set; run DisplayUnlockCaptcha
-- No emails → check `mail_error.log`; enable `openssl` & `mbstring` in `php.ini`
-- Session/login issues → clear browser cookies; ensure `session.save_path` is writable
+- index.php, product_details.php, cart.php, checkout.php
+- register.php, verify.php, login.php, simple_forgot_password.php
+- orders.php, order_details.php
+- vnpay_return.php
+- admin.php, admin_products.php, admin_orders.php, admin_users.php
+- profile.php (user info + change password)
+- mail_config.php (SMTP settings)
+- images/product/\* (product images)
 
-## Security notes (to improve)
+## 5) Database schema (essentials)
 
-- Migrate all queries to prepared statements (parameter binding)
-- Add CSRF tokens for all POST forms (login, checkout, admin)
-- Separate secrets into environment variables (e.g., `.env`) and never commit
-- Add audit logs for admin updates and order lifecycle
+- users
+  - id INT PK, username, email (unique), password (bcrypt), role ENUM('user','admin'), created_at TIMESTAMP
+  - optional columns: email_verified TINYINT(1) default 0, active TINYINT(1) default 1
+- user_verifications
+  - id PK, user_id FK→users.id, token VARCHAR(128) UNIQUE, expires_at DATETIME, verified_at DATETIME NULL, created_at
+- products
+  - id PK, name, price DECIMAL(10,2), image, category, color, size, product_details TEXT
+- orders
+  - id PK (internal), order_id INT UNIQUE (public code), order_date DATE, user_id FK, customer_name, customer_email, customer_address, total DECIMAL(10,2), status VARCHAR/ENUM, vnpay_transaction_id VARCHAR(64) NULL
+- order_details
+  - id PK, order_id FK→orders.id, product_id FK→products.id, quantity INT, price DECIMAL(10,2), name, image
+- coupons
+  - coupon_id PK, CODE VARCHAR, discount INT, expiry_date DATE
+- settings
+  - setting_id PK, vnpay_tmncode, vnpay_hashsecret, vnpay_url, zalo_chat_url
+
+Relationships:
+
+- orders.user_id → users.id
+- order_details.order_id → orders.id
+- order_details.product_id → products.id
+
+## 6) Setup guide (Windows + XAMPP)
+
+1. Install XAMPP (Apache + MySQL) and Composer
+2. Clone/copy source into `C:\xampp\htdocs\project_thuc_tap`
+3. Install PHPMailer in the project directory
+   - composer require phpmailer/phpmailer
+4. Create DB `clothing_store` and import your schema via phpMyAdmin
+5. Configure SMTP in `mail_config.php` (Gmail App Password) and enable `openssl`, `mbstring` in `php.ini`
+6. Start Apache + MySQL → open `http://localhost/project_thuc_tap/`
+
+Admin account: set a user row `role='admin'` directly in `users`.
+
+## 7) Email flows
+
+- Registration: generates random token (bin2hex(random_bytes(32))) in `user_verifications`, sends verification link; link valid 24h
+- Forgot password: signs `username|exp` with HMAC-SHA256 using `settings.vnpay_hashsecret`, TTL 60 minutes; logs send errors to `mail_error.log`
+
+## 8) VNPay return
+
+- Endpoint `vnpay_return.php` reads `vnp_TxnRef` (public order_id), maps back to `orders.id`, verifies secure hash, updates `orders.status` and `vnpay_transaction_id`, then optionally emails user
+
+## 9) Behavior & rules
+
+- Admin redirects to dashboard after login and is blocked from checkout (buttons hidden/guarded routes)
+- Users must verify email to login; otherwise message is shown on `login.php`
+- Public order code (`orders.order_id`) is displayed to users; internal `orders.id` is used for joins
+
+## 10) Testing checklist
+
+- Registration → receives verification email → verified → login OK
+- Login as admin → redirects to `admin.php`; checkout button hidden/blocked
+- Add products to cart → checkout COD → order appears in `orders.php` and details correct
+- Forgot password → receives email → can reset with valid token; invalid/expired token blocked
+- VNPay sandbox return → `vnpay_transaction_id` saved and status updated
+
+## 11) Troubleshooting
+
+- Gmail 535 error: regenerate App Password; confirm TLS/SSL and port; run DisplayUnlockCaptcha
+- No emails: check `mail_error.log`; enable `openssl` & `mbstring`; verify firewall not blocking 587/465
+- Sessions not persisting: ensure `session.save_path` writeable; clear browser cookies
+- SQL errors in admin tables: verify table/column names match schema above
+
+## 12) Security hardening (recommended)
+
+- Convert all SQL to prepared statements; use least privileges for DB user
+- Add CSRF tokens to all POST forms (login, checkout, admin actions)
+- Move secrets to environment variables (`.env`) and never commit real credentials
+- Add server-side validation for all inputs; add audit log for admin changes
+
+## 13) Roadmap / nice-to-have
+
+- Pagination and filters for admin tables; image upload with validation
+- Inventory control; order status workflow with timestamps
+- Payment integration end-to-end (create VNPay order request)
+- Email templates and queue/retry mechanism
 
 ## License
 
